@@ -44,3 +44,19 @@ input {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Splash loader: hidden before paint when already seen this session,
+   and a CSS safety net hides it after 4s even if JavaScript fails. */
+[data-splash="seen"] #splash,
+[data-splash="done"] #splash {
+  display: none;
+}
+#splash {
+  animation: splash-failsafe 0.4s ease 4s forwards;
+}
+@keyframes splash-failsafe {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}

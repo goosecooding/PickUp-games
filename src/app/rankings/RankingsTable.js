@@ -1,8 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import gsap from "gsap";
 import { SPORTS } from "@/lib/format";
 import { usePlayer } from "@/components/PlayerProvider";
+import { RankingsIntro } from "./RankingsIntro";
 
 /** @typedef {import('@/lib/rankings').RankingRow} RankingRow */
 
@@ -37,9 +39,33 @@ const MEDALS = { 1: "🥇", 2: "🥈", 3: "🥉" };
 
 /** @param {{ data: { football: RankingRow[], basketball: RankingRow[] } }} props */
 export function RankingsTable({ data }) {
-  const [sport, setSport] = useState(/** @type {'football' | 'basketball'} */ ("football"));
+  // Start on football, unless only basketball has been played.
+  const [sport, setSport] = useState(/** @type {'football' | 'basketball'} */ (
+    data.football.length === 0 && data.basketball.length > 0 ? "basketball" : "football"
+  ));
   const [sortKey, setSortKey] = useState(/** @type {keyof typeof SORTS} */ ("goals"));
   const { player } = usePlayer();
+
+  // G+A leader of the selected sport (same order as the "G+A" ranking).
+  const leader = sortRows(data[sport], "contributions")[0] ?? null;
+
+  // The intro plays once when the page opens (if there is a leader).
+  const [showIntro, setShowIntro] = useState(leader !== null);
+  const leaderCardRef = useRef(null);
+  const tableRef = useRef(null);
+  const endIntro = useCallback(() => setShowIntro(false), []);
+
+  // After the intro, and on every sport/sort change: the leader card pops and
+  // the rows slide in one after another.
+  useLayoutEffect(() => {
+    if (showIntro || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const ctx = gsap.context(() => {
+      gsap.from("[data-leader-card]", { scale: 0.92, opacity: 0, duration: 0.45, ease: "back.out(1.7)" });
+      gsap.from("[data-leader-star]", { rotation: -120, scale: 0, duration: 0.6, ease: "back.out(2)", delay: 0.1 });
+      gsap.from("tbody tr", { y: 14, opacity: 0, duration: 0.4, ease: "power2.out", stagger: 0.05, delay: 0.1 });
+    }, tableRef);
+    return () => ctx.revert();
+  }, [showIntro, sport, sortKey]);
 
   const statLabel = SPORTS[sport].statLabel; // Goals / Points
   const short = sport === "basketball" ? "PTS" : "G";
@@ -54,7 +80,36 @@ export function RankingsTable({ data }) {
   const active = (key) => (sortKey === key ? "text-foreground font-bold" : "");
 
   return (
-    <div className="flex flex-col gap-4">
+    <div ref={tableRef} className="flex flex-col gap-4">
+      {showIntro && leader && (
+        <RankingsIntro leader={leader} statLabel={statLabel} short={short} targetRef={leaderCardRef} onDone={endIntro} />
+      )}
+
+      {/* G+A leader card: the intro flies into this spot */}
+      {leader && (
+        <div
+          ref={leaderCardRef}
+          data-leader-card
+          className={`flex items-center gap-3 rounded-2xl bg-gradient-to-r from-amber-100 to-amber-50 p-4 dark:from-amber-950/70 dark:to-neutral-900 ${
+            showIntro ? "invisible" : ""
+          }`}
+        >
+          <span data-leader-star className="inline-block text-4xl">⭐</span>
+          <div className="min-w-0 flex-1">
+            <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-amber-700 dark:text-amber-400">
+              {short}+A leader
+            </p>
+            <p className="truncate text-xl font-black">{leader.name}</p>
+          </div>
+          <div className="shrink-0 text-right">
+            <p className="text-2xl font-black tabular-nums">{leader.goals + leader.assists}</p>
+            <p className="text-[11px] text-neutral-500">
+              {leader.goals} {short} · {leader.assists} A
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Sport tabs */}
       <div role="tablist" aria-label="Sport" className="grid grid-cols-2 gap-1 rounded-2xl bg-neutral-200 p-1 dark:bg-neutral-800">
         {Object.entries(SPORTS).map(([key, s]) => (
